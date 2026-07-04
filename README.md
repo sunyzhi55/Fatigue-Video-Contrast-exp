@@ -39,45 +39,38 @@
 │   └── swanlab_logger.py          # SwanLab 实验跟踪（可选）
 ├── test.py                        # 模型评估脚本
 ├── infer.py                       # 单图推理脚本
+├── requirements/
+│   ├── requirements_base.txt      # 框架基础依赖（所有方法共用）
+│   └── requirements_mdfg.txt      # MDFG 方法专用依赖
 ├── MDFG/                          # MDFG 论文原始代码（参考）
 └── paper/                         # 待复现论文
 ```
 
 ## 环境配置
 
-### 基础依赖
+每个对比方法的依赖独立管理，放在 `requirements/` 目录下。安装时先装基础依赖，再装对应方法的依赖：
 
-```
-Python >= 3.8
-PyTorch >= 1.13
-torchvision
-scikit-learn
-numpy
-tqdm
-matplotlib
-seaborn
-tensorboard
-```
 
-### 疲劳检测实验依赖
-
+一键安装常用python依赖：
+```bash
+pip install matplotlib tqdm nvitop tensorboard scikit-learn scikit-image opencv-python scipy torchmetrics pandas
 ```
-mediapipe          # 人脸关键点检测（EAR 提取）
-PyWavelets (pywt)  # 小波变换
-scipy              # GMM 概率密度计算
-opencv-python      # 视频读取
-```
-
-### 安装
 
 ```bash
-pip install torch torchvision scikit-learn numpy tqdm matplotlib seaborn tensorboard
-pip install mediapipe PyWavelets scipy opencv-python
+# 1. 安装框架基础依赖（PyTorch, scikit-learn, tqdm 等）
+pip install -r requirements/requirements_base.txt
 
-# 可选
-pip install swanlab    # 云端实验跟踪
-pip install ptflops    # 模型 FLOPs 计算
+# 2. 安装目标方法的依赖
+pip install -r requirements/requirements_mdfg.txt    # MDFG
+# pip install -r requirements/requirements_xxx.txt   # 后续其他方法
 ```
+
+依赖文件说明：
+
+| 文件 | 用途 |
+|------|------|
+| `requirements_base.txt` | 框架基础：PyTorch、scikit-learn、matplotlib 等，所有方法共用 |
+| `requirements_mdfg.txt` | MDFG 专用：mediapipe（EAR 提取）、PyWavelets（小波变换）、scipy（GMM）、opencv-python（视频读取） |
 
 ## 数据集
 
@@ -128,6 +121,8 @@ python preprocessing/preprocess_video.py \
     → 小波包分解 (db4, 3层)
     → 第3层能量特征 (8维)
 ```
+
+> 预处理依赖见 `requirements/requirements_mdfg.txt`。
 
 输出文件：
 
@@ -331,10 +326,11 @@ result_YYYYMMDD_HHMMSS_MDFG_Easy_KFold/
 
 框架通过 `training_type` 字段路由到不同训练逻辑。添加新方法：
 
-1. **模型**：在 `models/` 下创建模型文件
-2. **配置**：在 `configs/` 下创建配置文件（如 `experiments_yourmethod.py`），在 `experiments_object.py` 中 `experiments.update()` 合并
-3. **路由**：在 `main.py` 的 `main()` 函数中添加新的 `training_type` 分支
-4. **流水线**：如需自定义训练逻辑，创建独立的 pipeline 文件
+1. **依赖**：在 `requirements/` 下创建 `requirements_yourmethod.txt`，只写该方法特有的依赖
+2. **模型**：在 `models/` 下创建模型文件
+3. **配置**：在 `configs/` 下创建配置文件（如 `experiments_yourmethod.py`），在 `experiments_object.py` 中 `experiments.update()` 合并
+4. **路由**：在 `main.py` 的 `main()` 函数中添加新的 `training_type` 分支
+5. **流水线**：如需自定义训练逻辑，创建独立的 pipeline 文件
 
 配置模板中需包含以下关键字段：
 
