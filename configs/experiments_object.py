@@ -1,6 +1,7 @@
 from torch.nn import CrossEntropyLoss
 from torch.optim import Adam, AdamW, SGD, RMSprop, Adadelta
 from utils.basic import get_scheduler
+from configs.experiments_mdfg import mdfg_experiments
 
 experiments = {
     "OxfordFlowers_with_resNet34": {
@@ -192,3 +193,6 @@ experiments = {
         "swanlab_num_samples": 32,  # Number of sample images to log (logged once in K-Fold)
     }
 }
+
+# 合并 MDFG 对比实验配置
+experiments.update(mdfg_experiments)
