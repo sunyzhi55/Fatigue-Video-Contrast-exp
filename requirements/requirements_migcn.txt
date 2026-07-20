@@ -1,0 +1,15 @@
+# MIGCN 方法专用依赖
+# Prior Knowledge-Guided Multi-Information Graph Convolutional Network (ESWA 2025)
+#
+# 安装: pip install -r requirements/requirements_migcn.txt
+#
+# 基础依赖 (PyTorch, scikit-learn 等) 请先安装 requirements_base.txt
+
+# 人脸关键点检测 (MediaPipe FaceMesh: 468 个关键点, 用于定位 5 个先验知识区域)
+mediapipe>=0.10.0
+
+# 图像处理 (视频读取, 面部区域裁剪, resize)
+opencv-python>=4.5.0
+
+# ResNet-18 特征提取 (torchvision 通常随 PyTorch 安装, 此处显式声明)
+torchvision>=0.15.0

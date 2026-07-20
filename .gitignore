@@ -1,3 +1,4 @@
 .vscode
 paper/
 MDFG
+__pycache__/

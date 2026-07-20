@@ -2,6 +2,7 @@ from torch.nn import CrossEntropyLoss
 from torch.optim import Adam, AdamW, SGD, RMSprop, Adadelta
 from utils.basic import get_scheduler
 from configs.experiments_mdfg import mdfg_experiments
+from configs.experiments_migcn import migcn_experiments
 
 experiments = {
     "OxfordFlowers_with_resNet34": {
@@ -196,3 +197,6 @@ experiments = {
 
 # 合并 MDFG 对比实验配置
 experiments.update(mdfg_experiments)
+
+# 合并 MIGCN 对比实验配置
+experiments.update(migcn_experiments)

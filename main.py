@@ -221,6 +221,71 @@ def run_mdfg_training(args, device):
     return results
 
 
+# ==============================================================================
+# MIGCN 训练入口
+# ==============================================================================
+
+def run_migcn_training(args, device):
+    """
+    MIGCN (Multi-Information Graph Convolutional Network) 训练入口
+    论文: Prior knowledge-guided multi-information graph convolutional network
+          for driver drowsiness detection (ESWA 2025)
+
+    流程:
+    1. 加载预提取的多源特征 (ResNet-18, K=6 区域, D=64 维)
+    2. 按受试者划分训练/验证/测试集
+    3. 运行 MIGCN 训练流水线 (K-Fold 或 LOSO)
+       - 每 epoch: K-means 聚类 → MIRM (注意力+时间+均值) → GCN → 融合 → 分类
+    """
+    from migcn_pipeline import run_migcn_experiment
+
+    feature_dir = args.feature_dir
+    difficulty = getattr(args, 'difficulty', 'easy')
+
+    # 加载预处理特征
+    prefix = str(Path(feature_dir) / f"migcn_{difficulty}")
+    features_path = f"{prefix}_features.npy"
+    labels_path = f"{prefix}_labels.npy"
+    subjects_path = f"{prefix}_subjects.npy"
+
+    print(f"\n加载 MIGCN 预处理特征:")
+    print(f"  特征文件: {features_path}")
+    print(f"  标签文件: {labels_path}")
+    print(f"  受试者文件: {subjects_path}")
+
+    if not Path(features_path).exists():
+        raise FileNotFoundError(
+            f"预处理特征不存在: {features_path}\n"
+            f"请先运行 MIGCN 视频预处理:\n"
+            f"  python preprocessing/preprocess_video_migcn.py "
+            f"--data_dir {args.data_dir} --output_dir {feature_dir} "
+            f"--difficulty {difficulty}"
+        )
+
+    features = np.load(features_path)
+    labels = np.load(labels_path)
+    subjects = np.load(subjects_path)
+
+    print(f"  特征形状: {features.shape}")
+    print(f"  标签分布: Alert={np.sum(labels == 0)}, Fatigue={np.sum(labels == 1)}")
+    print(f"  受试者: {sorted(set(subjects))}")
+
+    # 构建配置字典
+    config = vars(args)
+
+    # 运行 MIGCN 实验
+    results = run_migcn_experiment(
+        features=features,
+        labels=labels,
+        subjects=subjects,
+        config=config,
+        device=device,
+        save_dir=args.save_dir
+    )
+
+    return results
+
+
 def main():
     args = get_config()
     set_global_seed(args.seed)
@@ -233,6 +298,10 @@ def main():
         # MDFG 特征级训练流水线
         start_time = time.time()
         run_mdfg_training(args, device)
+    elif training_type == 'migcn':
+        # MIGCN 图卷积网络训练流水线
+        start_time = time.time()
+        run_migcn_training(args, device)
     else:
         # 原有图像分类训练流水线
         from data.dataset import get_transforms, get_dataset

@@ -28,3 +28,6 @@ except ImportError:
 
 # MDFG 模型
 from models.mdfg_models import HM_Net, DNN_Net
+
+# MIGCN 模型
+from models.migcn_models import MIGCN, MIRM, MIGCN_F, GCNLayer

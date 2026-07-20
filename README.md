@@ -2,7 +2,7 @@
 
 基于原生视频数据的跨被试疲劳检测对比实验框架。
 
-本项目为疲劳检测研究提供标准化的对比实验平台，支持从视频数据预处理到模型训练评估的完整流程。当前已集成 MDFG（AAAI 2025）方法，框架设计便于快速添加新的对比方法。
+本项目为疲劳检测研究提供标准化的对比实验平台，支持从视频数据预处理到模型训练评估的完整流程。当前已集成 MDFG（AAAI 2025）和 MIGCN（ESWA 2025）方法，框架设计便于快速添加新的对比方法。
 
 ## 特性
 
@@ -17,14 +17,18 @@
 ```
 ├── main.py                        # 主训练入口
 ├── mdfg_pipeline.py               # MDFG 三阶段训练流水线
+├── migcn_pipeline.py              # MIGCN 训练流水线
 ├── preprocessing/
-│   └── preprocess_video.py        # 视频预处理：视频 → EAR → 小波特征
+│   ├── preprocess_video.py        # 视频预处理：视频 → EAR → 小波特征 (MDFG)
+│   └── preprocess_video_migcn.py  # 视频预处理：视频 → 面部区域 → ResNet-18 特征 (MIGCN)
 ├── configs/
 │   ├── config.py                  # 配置解析
 │   ├── experiments_object.py      # 实验配置注册表
-│   └── experiments_mdfg.py        # MDFG 实验配置
+│   ├── experiments_mdfg.py        # MDFG 实验配置
+│   └── experiments_migcn.py       # MIGCN 实验配置
 ├── models/
 │   ├── mdfg_models.py             # HM-LSTM + DNN 模型定义
+│   ├── migcn_models.py            # MIGCN 模型 (GCN + MIRM + 融合)
 │   └── get_model.py               # 模型工厂
 ├── engine/
 │   └── trainer.py                 # 通用训练循环
@@ -41,7 +45,8 @@
 ├── infer.py                       # 单图推理脚本
 ├── requirements/
 │   ├── requirements_base.txt      # 框架基础依赖（所有方法共用）
-│   └── requirements_mdfg.txt      # MDFG 方法专用依赖
+│   ├── requirements_mdfg.txt      # MDFG 方法专用依赖
+│   └── requirements_migcn.txt     # MIGCN 方法专用依赖
 ├── MDFG/                          # MDFG 论文原始代码（参考）
 └── paper/                         # 待复现论文
 ```
@@ -62,6 +67,7 @@ pip install -r requirements/requirements_base.txt
 
 # 2. 安装目标方法的依赖
 pip install -r requirements/requirements_mdfg.txt    # MDFG
+pip install -r requirements/requirements_migcn.txt   # MIGCN
 # pip install -r requirements/requirements_xxx.txt   # 后续其他方法
 ```
 
@@ -71,6 +77,7 @@ pip install -r requirements/requirements_mdfg.txt    # MDFG
 |------|------|
 | `requirements_base.txt` | 框架基础：PyTorch、scikit-learn、matplotlib 等，所有方法共用 |
 | `requirements_mdfg.txt` | MDFG 专用：mediapipe（EAR 提取）、PyWavelets（小波变换）、scipy（GMM）、opencv-python（视频读取） |
+| `requirements_migcn.txt` | MIGCN 专用：mediapipe（人脸关键点）、opencv-python（视频读取、区域裁剪）、torchvision（ResNet-18） |
 
 ## 数据集
 
@@ -98,7 +105,7 @@ Data_original/
 
 每个被试包含 alert（警觉）和 sleepy（困倦）两种状态，每种状态下有 easy 和 hard 两种任务难度的视频。easy 和 hard 数据在实验中独立使用，不混合。
 
-### 数据预处理
+### MDFG 数据预处理
 
 由于原始数据为视频格式，需要先提取特征：
 
@@ -136,6 +143,42 @@ preprocessed_features/
 
 对 easy 和 hard 分别运行预处理，会生成对应的 `mdfg_easy_*` 和 `mdfg_hard_*` 文件。
 
+### MIGCN 数据预处理
+
+MIGCN 需要不同的预处理流程：从视频中提取面部区域裁剪并通过 ResNet-18 提取多源特征。
+
+```bash
+python preprocessing/preprocess_video_migcn.py \
+    --data_dir /path/to/Data_original \
+    --output_dir /path/to/preprocessed_migcn \
+    --difficulty easy \
+    --fps 30 \
+    --window_size 1.0 \
+    --crop_size 112 \
+    --feature_dim 64
+```
+
+预处理流程：
+
+```
+视频 → MediaPipe FaceMesh 人脸关键点检测
+    → 6 个面部区域裁剪 (左眼, 右眼, 鼻子, 左嘴角, 右嘴角, 全局人脸)
+    → ResNet-18 特征提取 + 投影 (512 → 64 维)
+    → 滑动窗口分组 (non-overlapping, 1s 窗口)
+```
+
+> 预处理依赖见 `requirements/requirements_migcn.txt`。
+
+输出文件：
+
+```
+preprocessed_migcn/
+├── migcn_easy_features.npy      # (N, K*D) 多源特征 (K=6 区域 × D=64 维 = 384)
+├── migcn_easy_labels.npy        # (N,) 二分类标签 (0=alert, 1=sleepy)
+├── migcn_easy_subjects.npy      # (N,) 被试编号
+└── migcn_easy_metadata.json     # 预处理元数据
+```
+
 ## 快速开始
 
 ### 1. 修改数据路径
@@ -147,23 +190,41 @@ preprocessed_features/
 "feature_dir": "/your/path/to/preprocessed_features",
 ```
 
+编辑 `configs/experiments_migcn.py`，将 `data_dir` 和 `feature_dir` 修改为你的实际路径：
+
+```python
+"data_dir": "/your/path/to/Data_original",
+"feature_dir": "/your/path/to/preprocessed_migcn",
+```
+
 ### 2. 运行实验
 
 ```bash
+# MDFG 实验
 nohup python main.py --exp_name MDFG_Easy_KFold > result_MDFG_Easy_KFold_0703.out &
 nohup python main.py --exp_name MDFG_Easy_LOSO > result_MDFG_Easy_LOSO_0703.out &
 nohup python main.py --exp_name MDFG_Hard_KFold > result_MDFG_Hard_KFold_0703.out &
 nohup python main.py --exp_name MDFG_Hard_LOSO > result_MDFG_Hard_LOSO_0703.out &
+
+# MIGCN 实验
+nohup python main.py --exp_name MIGCN_Easy_KFold > result_MIGCN_Easy_KFold.out &
+nohup python main.py --exp_name MIGCN_Easy_LOSO > result_MIGCN_Easy_LOSO.out &
+nohup python main.py --exp_name MIGCN_Hard_KFold > result_MIGCN_Hard_KFold.out &
+nohup python main.py --exp_name MIGCN_Hard_LOSO > result_MIGCN_Hard_LOSO.out &
 ```
 
 ### 可用配置
 
-| 配置名 | 难度 | 验证策略 |
-|--------|------|----------|
-| `MDFG_Easy_KFold` | Easy | 5-Fold 交叉验证 |
-| `MDFG_Hard_KFold` | Hard | 5-Fold 交叉验证 |
-| `MDFG_Easy_LOSO` | Easy | Leave-One-Subject-Out |
-| `MDFG_Hard_LOSO` | Hard | Leave-One-Subject-Out |
+| 配置名 | 方法 | 难度 | 验证策略 |
+|--------|------|------|----------|
+| `MDFG_Easy_KFold` | MDFG | Easy | 5-Fold 交叉验证 |
+| `MDFG_Hard_KFold` | MDFG | Hard | 5-Fold 交叉验证 |
+| `MDFG_Easy_LOSO` | MDFG | Easy | Leave-One-Subject-Out |
+| `MDFG_Hard_LOSO` | MDFG | Hard | Leave-One-Subject-Out |
+| `MIGCN_Easy_KFold` | MIGCN | Easy | 5-Fold 交叉验证 |
+| `MIGCN_Hard_KFold` | MIGCN | Hard | 5-Fold 交叉验证 |
+| `MIGCN_Easy_LOSO` | MIGCN | Easy | Leave-One-Subject-Out |
+| `MIGCN_Hard_LOSO` | MIGCN | Hard | Leave-One-Subject-Out |
 
 ## 已集成方法
 
@@ -184,6 +245,34 @@ MDFG 将疲劳视为连续谱而非二值状态，通过三阶段流水线实现
 **Stage 3 — 元学习分类（DNN + Meta-Learning）**
 
 MLP 分类器（59/8 → 128 → 64 → 32 → 2），配合元学习 pair-wise 对比损失。每个 batch 中，以少数类样本为 anchor 构造 5 个 pair（1 正对 + 4 负对），通过额外的 sigmoid 头预测 pair 相似度。Stage 2 的细粒度标签 α 作为样本权重参与训练：`weight = 1 + (1 - 2|α - 0.5|)`，边界样本（α ≈ 0.5）获得更高权重。
+
+### MIGCN — Multi-Information Graph Convolutional Network (ESWA 2025)
+
+**论文**：*Prior knowledge-guided multi-information graph convolutional network for driver drowsiness detection*
+
+MIGCN 利用先验知识引导的多信息图卷积网络进行驾驶员疲劳检测。与 CNN/LSTM 等非结构化方法不同，MIGCN 通过图结构建模面部区域间的空间关系，保留多信息特征的结构化表达。
+
+**MSFE — 多源特征提取模块 (Section 3.2)**
+
+使用共享权重的 ResNet-18 从 6 个面部区域提取特征：5 个先验知识区域（左眼 le、右眼 re、鼻子 no、左嘴角 lm、右嘴角 rm，基于面部关键点定位裁剪）和 1 个全局人脸区域（gl，提供全局信息）。每个区域裁剪为 112×112，ResNet-18 提取 512 维特征后投影至 D=64 维。输出多源特征 M ∈ R^(L×K·D)，K=6, D=64。
+
+**MIRM — 多信息表示模块 (Section 3.3)**
+
+向多源特征注入四种信息以应对驾驶员个体差异：
+
+- **类别信息 (Eq.6)**: K-means 聚类将多源特征分为 C 个簇，提供簇级别特征表示
+- **注意力信息 (Eq.8-9)**: 参数无关的注意力机制，计算每个区域特征在所属簇中的能量占比，softmax 归一化后加权
+- **时间信息 (Eq.11)**: 批次级 EMA 动态更新，M_t = α·M_{t-1} + (1-α)·M_t，建模疲劳的时间演变
+- **均值增强 (Eq.14)**: 将同簇样本的区域特征均值叠加到当前样本，丰富特征表达
+
+**MIGCN-F — 多信息图卷积与融合模块 (Section 3.3.4)**
+
+- **图结构**: 6 个节点对应 6 个面部区域，先验邻接矩阵编码面部空间结构（如眼睛相邻、鼻子居中连接所有区域），所有先验节点连接全局节点。邻接矩阵可学习微调。
+- **GCN (Eq.16)**: 2 层图卷积，W1: 64→128, W2: 128→64，带自环的对称归一化邻接矩阵
+- **融合 (Eq.18)**: E = (1/(K-1)) Σ (f_gl ⊕ f_k)，将全局节点与各先验节点特征逐元素相加后取平均
+- **MSFD 损失 (Eq.19)**: 标准交叉熵 + λ 权重的簇分布交叉熵，优化特征空间分布
+
+**训练设置 (Section 4.1.2)**: SGD 优化器 (lr=1×10⁻⁴, momentum=0.5, weight_decay=5×10⁻³)，batch_size=64，20 epochs。
 
 ## 验证策略
 
@@ -312,6 +401,26 @@ result_YYYYMMDD_HHMMSS_MDFG_Easy_KFold/
 | `epochs` | 200 | 训练轮数 |
 | `batch_size` | 32 | 批大小 |
 
+### MIGCN 超参数
+
+在 `configs/experiments_migcn.py` 中配置：
+
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| `migcn_num_regions` | 6 | K: 面部区域数 (le, re, no, lm, rm, gl) |
+| `migcn_feature_dim` | 64 | D: 每区域特征维度 (论文 D=64) |
+| `migcn_hidden_dim` | 128 | GCN 隐藏层维度 (论文 W1: 64→128) |
+| `migcn_num_gcn_layers` | 2 | GCN 层数 (论文 l=2) |
+| `migcn_num_clusters` | 10 | K-means 聚类数 C |
+| `migcn_alpha` | 0.5 | 时间 EMA 衰减系数 α |
+| `migcn_lr` | 1e-4 | 学习率 (论文: 1×10⁻⁴) |
+| `migcn_momentum` | 0.5 | SGD 动量 (论文: 5×10⁻¹) |
+| `migcn_weight_decay` | 5e-3 | 权重衰减 (论文: 5×10⁻³) |
+| `migcn_lambda_msfd` | 0.1 | MSFD 损失权重 λ |
+| `batch_size` | 64 | 批大小 (论文 B=64) |
+| `epochs` | 20 | 训练轮数 (论文 20 epochs) |
+| `crop_size` | 112 | 面部区域裁剪尺寸 (论文 112×112) |
+
 ### 通用配置
 
 | 参数 | 默认值 | 说明 |
@@ -357,6 +466,16 @@ result_YYYYMMDD_HHMMSS_MDFG_Easy_KFold/
   booktitle={Proceedings of the AAAI Conference on Artificial Intelligence},
   volume={39},
   year={2025}
+}
+
+@article{wei2025migcn,
+  title={Prior knowledge-guided multi-information graph convolutional network for driver drowsiness detection},
+  author={Wei, Feng and Yang, Jucheng and Wang, Yuan and Lin, Liang and Zhang, Haibin},
+  journal={Expert Systems with Applications},
+  volume={275},
+  pages={127028},
+  year={2025},
+  publisher={Elsevier}
 }
 ```
 

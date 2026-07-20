@@ -31,7 +31,7 @@ mdfg_experiments = {
         # /root/autodl-tmp/shenxy/Data/DATA
         # /root/autodl-tmp/shenxy/Data/preprocess/MDFG-preprocess
         "data_dir": "/data3/wangchangmiao/shenxy/Code/gaze/FatigueGuardData/Data_original",  # Data_original 根目录 (需修改)
-        "feature_dir": "/data3/wangchangmiao/shenxy/Code/gaze/FatigueGuardData/Datapreprocess_mdfg",  # 预处理特征目录 (需修改)
+        "feature_dir": "/data3/wangchangmiao/shenxy/Code/gaze/FatigueGuardData/Datapreprocess_mdfg_easy",  # 预处理特征目录 (需修改)
         "difficulty": "easy",  # 难度: easy / hard
 
         # 预处理参数 (仅在预处理时需要)
@@ -191,7 +191,7 @@ mdfg_experiments = {
         "exp_name": "MDFG_Easy_LOSO",
         "training_type": "mdfg",
         "data_dir": "/data3/wangchangmiao/shenxy/Code/gaze/FatigueGuardData/Data_original",
-        "feature_dir": "/data3/wangchangmiao/shenxy/Code/gaze/FatigueGuardData/Datapreprocess_mdfg",
+        "feature_dir": "/data3/wangchangmiao/shenxy/Code/gaze/FatigueGuardData/Datapreprocess_mdfg_easy",
         "difficulty": "easy",
 
         "fps": 30,
